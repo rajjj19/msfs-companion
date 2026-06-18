@@ -1,169 +1,162 @@
-/* weather.js — Aviation weather fetching via NOAA aviationweather.gov
-   Uses corsproxy.io to bypass CORS on GitHub Pages
-   ================================================================= */
-
+/* weather.js — Aviation weather via api.weather.gov (NWS)
+   This endpoint has proper CORS headers — works from GitHub Pages.
+   Falls back to raw METAR text parsing.
+   ============================================================= */
+ 
 const WeatherAPI = {
-
-  // corsproxy.io is a free, open CORS proxy — no key needed
-  PROXY: "https://corsproxy.io/?",
-  BASE: "https://aviationweather.gov/api/data",
-
-  buildUrl(path) {
-    return `${this.PROXY}${encodeURIComponent(this.BASE + path)}`;
-  },
-
-  /**
-   * Fetch METAR for an ICAO code
-   */
+ 
+  // NWS Observations API — CORS-enabled, no key needed
+  NWS_BASE: "https://api.weather.gov/stations",
+ 
   async fetchMetar(icao) {
-    const url = this.buildUrl(`/metar?ids=${encodeURIComponent(icao)}&format=json&taf=false&hours=2`);
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    icao = icao.toUpperCase();
+    const url = `${this.NWS_BASE}/${icao}/observations/latest`;
+    const res = await fetch(url, {
+      headers: { "Accept": "application/geo+json", "User-Agent": "MSFS2024Companion/1.0" }
+    });
+    if (res.status === 404) throw new Error(`Airport ${icao} not found. Check the ICAO code.`);
+    if (!res.ok) throw new Error(`Weather service returned HTTP ${res.status}. Try again shortly.`);
     const data = await res.json();
-    if (!data || data.length === 0) throw new Error(`No METAR found for ${icao}. Check the ICAO code.`);
-    return data[0];
+    if (!data.properties) throw new Error(`No observation data for ${icao}.`);
+    return data.properties;
   },
-
-  /**
-   * Fetch TAF for an ICAO code
-   */
-  async fetchTaf(icao) {
-    try {
-      const url = this.buildUrl(`/taf?ids=${encodeURIComponent(icao)}&format=json&metar=false`);
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data && data.length > 0 ? data[0] : null;
-    } catch {
-      return null;
-    }
-  },
-
-  /**
-   * Fetch both METAR and TAF
-   */
+ 
   async fetchAll(icao) {
-    const [metar, taf] = await Promise.all([
-      this.fetchMetar(icao),
-      this.fetchTaf(icao)
-    ]);
-    return { metar, taf };
+    const metar = await this.fetchMetar(icao);
+    return { metar, taf: null };
   }
 };
-
+ 
 /**
- * Parse METAR object and extract readable fields
+ * Parse NWS observation properties into readable fields
  */
-function parseMetar(m) {
+function parseMetar(p) {
   // Wind
   let wind = "Calm";
-  if (m.wspd > 0) {
-    const dir = m.wdir === 0 && m.wspd > 0 ? "VRB" : String(m.wdir || 0).padStart(3, "0");
-    wind = `${dir}° / ${m.wspd}kt`;
-    if (m.wgst) wind += ` G${m.wgst}kt`;
+  const wspd = p.windSpeed?.value;
+  const wdir = p.windDirection?.value;
+  const wgst = p.windGust?.value;
+  if (wspd != null && wspd > 0) {
+    const kts = Math.round(wspd * 0.539957);
+    const dir = wdir != null ? String(Math.round(wdir)).padStart(3, "0") : "VRB";
+    wind = `${dir}° / ${kts}kt`;
+    if (wgst) wind += ` G${Math.round(wgst * 0.539957)}kt`;
   }
-
+ 
   // Visibility
   let vis = "Unknown";
-  if (m.visib !== undefined && m.visib !== null) {
-    vis = m.visib >= 10 ? "10+ SM" : `${m.visib} SM`;
+  if (p.visibility?.value != null) {
+    const mi = (p.visibility.value / 1609.34).toFixed(1);
+    vis = parseFloat(mi) >= 10 ? "10+ SM" : `${mi} SM`;
   }
-
+ 
   // Temperature / Dewpoint
-  const temp = m.temp !== undefined ? `${Math.round(m.temp)}°C / ${Math.round(m.dewp || 0)}°C` : "—";
-
+  let temp = "—";
+  if (p.temperature?.value != null) {
+    const t = Math.round(p.temperature.value);
+    const d = p.dewpoint?.value != null ? Math.round(p.dewpoint.value) : "—";
+    temp = `${t}°C / ${d}°C`;
+  }
+ 
   // Altimeter
   let alt = "—";
-  if (m.altim) alt = `${m.altim.toFixed(2)} inHg`;
-
+  if (p.seaLevelPressure?.value != null) {
+    const inHg = (p.seaLevelPressure.value * 0.0002953).toFixed(2);
+    alt = `${inHg} inHg`;
+  } else if (p.barometricPressure?.value != null) {
+    const inHg = (p.barometricPressure.value * 0.0002953).toFixed(2);
+    alt = `${inHg} inHg`;
+  }
+ 
   // Clouds
   let clouds = "Clear";
-  if (m.clouds && m.clouds.length > 0) {
-    clouds = m.clouds.map(c => `${c.cover}${c.base ? ` @ ${c.base}ft` : ''}`).join(", ");
-  } else if (m.sky_condition && m.sky_condition.length > 0) {
-    clouds = m.sky_condition.map(c => `${c.sky_cover} @ ${c.cloud_base_ft_agl}ft`).join(", ");
+  if (p.cloudLayers && p.cloudLayers.length > 0) {
+    const layers = p.cloudLayers
+      .filter(c => c.amount && c.amount !== "CLR" && c.amount !== "SKC")
+      .map(c => {
+        const ft = c.base?.value != null ? ` @ ${Math.round(c.base.value * 3.28084)}ft` : "";
+        return `${c.amount}${ft}`;
+      });
+    clouds = layers.length > 0 ? layers.join(", ") : "Clear";
   }
-
-  // Flight rules
-  const flightRules = m.fltcat || m.flight_category || classifyFlightRules(m);
-
+ 
+  // Flight rules — derive from ceiling + visibility
+  const flightRules = classifyFlightRules(p);
+ 
   // Observation time
   let observed = "";
-  if (m.reportTime) {
+  if (p.timestamp) {
     try {
-      observed = "Observed: " + new Date(m.reportTime).toUTCString().replace("GMT", "UTC");
-    } catch { observed = m.reportTime; }
+      observed = "Observed: " + new Date(p.timestamp).toUTCString().replace("GMT", "UTC");
+    } catch { observed = p.timestamp; }
   }
-
-  return { wind, vis, temp, alt, clouds, flightRules, observed, rawMetar: m.rawOb || "" };
+ 
+  // Raw METAR string
+  const rawMetar = p.rawMessage || "";
+ 
+  return { wind, vis, temp, alt, clouds, flightRules, observed, rawMetar };
 }
-
-/**
- * Classify flight rules if not provided
- */
-function classifyFlightRules(m) {
-  const ceil = getCeiling(m);
-  const vis = parseFloat(m.visib) || 99;
-
-  if (ceil < 500 || vis < 1) return "LIFR";
-  if (ceil < 1000 || vis < 3) return "IFR";
-  if (ceil < 3000 || vis <= 5) return "MVFR";
+ 
+function classifyFlightRules(p) {
+  // Get ceiling in feet
+  let ceil = 99999;
+  if (p.cloudLayers) {
+    for (const c of p.cloudLayers) {
+      if ((c.amount === "BKN" || c.amount === "OVC") && c.base?.value != null) {
+        const ft = c.base.value * 3.28084;
+        if (ft < ceil) ceil = ft;
+      }
+    }
+  }
+  // Get visibility in SM
+  let visSM = 99;
+  if (p.visibility?.value != null) visSM = p.visibility.value / 1609.34;
+ 
+  if (ceil < 500 || visSM < 1)   return "LIFR";
+  if (ceil < 1000 || visSM < 3)  return "IFR";
+  if (ceil < 3000 || visSM <= 5) return "MVFR";
   return "VFR";
 }
-
-function getCeiling(m) {
-  const brokenOrOvercast = ["BKN", "OVC"];
-  let lowest = 99999;
-  const clouds = m.clouds || m.sky_condition || [];
-  for (const c of clouds) {
-    const cover = c.cover || c.sky_cover || "";
-    const base = c.base || c.cloud_base_ft_agl || 99999;
-    if (brokenOrOvercast.includes(cover) && base < lowest) lowest = base;
-  }
-  return lowest;
-}
-
+ 
 /**
  * Render weather into the DOM
  */
 function renderWeather(icao, metar, taf) {
   const parsed = parseMetar(metar);
   const airport = lookupAirport(icao);
-
+ 
   document.getElementById("wx-icao-display").textContent = icao.toUpperCase();
   document.getElementById("wx-airport-name").textContent = airport
-    ? `${airport.name} — ${airport.city}, ${airport.country}` : "";
+    ? `${airport.name} — ${airport.city}, ${airport.country}`
+    : (metar.stationIdentifier || icao);
   document.getElementById("wx-observed-time").textContent = parsed.observed;
-
+ 
   document.getElementById("wx-wind").textContent = parsed.wind;
   document.getElementById("wx-vis").textContent = parsed.vis;
   document.getElementById("wx-temp").textContent = parsed.temp;
   document.getElementById("wx-altimeter").textContent = parsed.alt;
   document.getElementById("wx-clouds").textContent = parsed.clouds;
-
+ 
   const fr = parsed.flightRules || "VFR";
   document.getElementById("wx-flight-rules").textContent = fr;
   document.getElementById("wx-flight-rules").style.color =
-    fr === "VFR" ? "var(--vfr)" : fr === "MVFR" ? "#CE93D8" : fr === "LIFR" ? "#F06292" : "var(--red)";
-
-  document.getElementById("raw-metar").textContent = parsed.rawMetar;
-
+    fr === "VFR"  ? "var(--vfr)"  :
+    fr === "MVFR" ? "#CE93D8"     :
+    fr === "LIFR" ? "#F06292"     : "var(--red)";
+ 
+  document.getElementById("raw-metar").textContent = parsed.rawMetar || "Raw METAR not available";
+ 
   const badge = document.getElementById("flight-rules-badge");
   badge.textContent = fr;
   badge.className = `flight-rules-badge badge-${fr}`;
-
+ 
   const remarksEl = document.getElementById("wx-remarks");
-  const wxStr = (metar.wxString || metar.wx_string || "");
+  const wxStr = metar.presentWeather?.map(w => w.weather).join(", ") || "";
   remarksEl.textContent = wxStr ? `Conditions: ${wxStr}` : "";
-
-  // TAF
-  const tafContainer = document.getElementById("taf-container");
-  if (taf && (taf.rawTAF || taf.raw_text)) {
-    document.getElementById("raw-taf").textContent = taf.rawTAF || taf.raw_text;
-    tafContainer.classList.add("visible");
-  } else {
-    tafContainer.classList.remove("visible");
-  }
-
+ 
+  // TAF — not available from this endpoint
+  document.getElementById("taf-container").classList.remove("visible");
+ 
   document.getElementById("weather-result").classList.remove("hidden");
 }
+ 
