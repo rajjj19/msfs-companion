@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MSFS 2024 Companion</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+</head>
+<body>
+
+  <!-- NAV -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M14 3L26 10V18L14 25L2 18V10L14 3Z" stroke="#4FC3F7" stroke-width="1.5" fill="none"/>
+        <path d="M2 10L14 17L26 10" stroke="#4FC3F7" stroke-width="1" opacity="0.5"/>
+        <path d="M14 17V25" stroke="#4FC3F7" stroke-width="1" opacity="0.5"/>
+        <circle cx="14" cy="14" r="2" fill="#4FC3F7"/>
+      </svg>
+      <span class="brand-name">MSFS 2024 Companion</span>
+    </div>
+    <nav class="topbar-nav">
+      <button class="nav-btn active" data-panel="weather" aria-label="Weather panel">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/><circle cx="12" cy="12" r="4"/></svg>
+        Weather
+      </button>
+      <button class="nav-btn" data-panel="route" aria-label="Route planner panel">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 12h18M3 6l9-3 9 3M3 18l9 3 9-3"/></svg>
+        Route Planner
+      </button>
+      <button class="nav-btn" data-panel="briefing" aria-label="Flight briefing panel">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h4"/></svg>
+        Briefing
+      </button>
+    </nav>
+    <div class="topbar-clock" id="utc-clock" aria-live="polite">
+      <span class="clock-label">UTC</span>
+      <span class="clock-time" id="clock-display">00:00:00Z</span>
+    </div>
+  </header>
+
+  <main class="app-main">
+
+    <!-- ======================== WEATHER PANEL ======================== -->
+    <section id="panel-weather" class="panel active" aria-label="Weather panel">
+      <div class="panel-header">
+        <h1 class="panel-title">Aviation Weather</h1>
+        <p class="panel-sub">METAR · TAF · Surface conditions for any airport</p>
+      </div>
+
+      <div class="search-row">
+        <div class="input-group">
+          <label for="airport-icao" class="input-label">Airport ICAO</label>
+          <input type="text" id="airport-icao" class="code-input" placeholder="EGLL" maxlength="4" autocomplete="off" autocorrect="off" spellcheck="false" />
+        </div>
+        <button class="btn-primary" id="fetch-weather-btn" aria-label="Fetch weather">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/><path d="M9 12l2 2 4-4"/></svg>
+          Fetch Weather
+        </button>
+      </div>
+
+      <div class="quick-airports">
+        <span class="chip-label">Quick select:</span>
+        <button class="airport-chip" data-icao="EGLL">EGLL</button>
+        <button class="airport-chip" data-icao="KJFK">KJFK</button>
+        <button class="airport-chip" data-icao="KLAX">KLAX</button>
+        <button class="airport-chip" data-icao="EDDF">EDDF</button>
+        <button class="airport-chip" data-icao="OMDB">OMDB</button>
+        <button class="airport-chip" data-icao="RJTT">RJTT</button>
+        <button class="airport-chip" data-icao="YSSY">YSSY</button>
+      </div>
+
+      <div id="weather-result" class="weather-result hidden" role="region" aria-label="Weather data">
+
+        <div class="weather-header">
+          <div class="wx-airport-id" id="wx-icao-display"></div>
+          <div class="wx-airport-name" id="wx-airport-name"></div>
+          <div class="wx-observed" id="wx-observed-time"></div>
+        </div>
+
+        <div class="wx-stats-grid">
+          <div class="wx-stat">
+            <div class="wx-stat-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 2v10M12 2L8 6M12 2l4 4"/><path d="M5 17a7 7 0 0114 0H5z"/></svg>
+            </div>
+            <div class="wx-stat-val" id="wx-wind"></div>
+            <div class="wx-stat-lbl">Wind</div>
+          </div>
+          <div class="wx-stat">
+            <div class="wx-stat-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12.5C5 12.5 6 8 12 8s7 4.5 7 4.5"/><path d="M3 17c0 0 2-4 9-4s9 4 9 4"/></svg>
+            </div>
+            <div class="wx-stat-val" id="wx-vis"></div>
+            <div class="wx-stat-lbl">Visibility</div>
+          </div>
+          <div class="wx-stat">
+            <div class="wx-stat-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 9a3 3 0 100 6 3 3 0 000-6z"/><path d="M12 3v2M12 19v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            </div>
+            <div class="wx-stat-val" id="wx-temp"></div>
+            <div class="wx-stat-lbl">Temp / Dew</div>
+          </div>
+          <div class="wx-stat">
+            <div class="wx-stat-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="12" x2="16" y2="14"/></svg>
+            </div>
+            <div class="wx-stat-val" id="wx-altimeter"></div>
+            <div class="wx-stat-lbl">Altimeter</div>
+          </div>
+          <div class="wx-stat">
+            <div class="wx-stat-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="11" width="18" height="4" rx="1"/><rect x="3" y="5" width="11" height="4" rx="1"/><rect x="3" y="17" width="14" height="4" rx="1"/></svg>
+            </div>
+            <div class="wx-stat-val" id="wx-clouds"></div>
+            <div class="wx-stat-lbl">Clouds</div>
+          </div>
+          <div class="wx-stat">
+            <div class="wx-stat-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3v1M12 20v1M4.22 4.22l.71.71M19.07 19.07l.71.71M2 12h1M21 12h1M4.22 19.78l.71-.71M19.07 4.93l.71-.71"/><path d="M12 8a4 4 0 110 8 4 4 0 010-8z"/></svg>
+            </div>
+            <div class="wx-stat-val" id="wx-flight-rules"></div>
+            <div class="wx-stat-lbl">Flight Rules</div>
+          </div>
+        </div>
+
+        <div class="metar-block">
+          <div class="metar-label">Raw METAR</div>
+          <code class="metar-raw" id="raw-metar"></code>
+        </div>
+
+        <div class="taf-block" id="taf-container">
+          <div class="metar-label">TAF Forecast</div>
+          <code class="metar-raw" id="raw-taf"></code>
+        </div>
+
+        <div class="wx-conditions-row">
+          <div class="flight-rules-badge" id="flight-rules-badge"></div>
+          <div class="wx-remarks" id="wx-remarks"></div>
+        </div>
+
+      </div>
+
+      <div id="weather-loading" class="loading-state hidden" aria-live="polite">
+        <div class="spinner"></div>
+        <span>Fetching weather data…</span>
+      </div>
+
+      <div id="weather-error" class="error-state hidden" role="alert"></div>
+
+      <div class="wx-api-note">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+        Weather data from <a href="https://aviationweather.gov" target="_blank" rel="noopener">aviationweather.gov</a> (NOAA) — free, no API key required.
+      </div>
+    </section>
+
+    <!-- ======================== ROUTE PANEL ======================== -->
+    <section id="panel-route" class="panel" aria-label="Route planner panel">
+      <div class="panel-header">
+        <h1 class="panel-title">Route Planner</h1>
+        <p class="panel-sub">Build your flight route — departure · waypoints · destination</p>
+      </div>
+
+      <div class="route-builder">
+        <div class="route-endpoints">
+          <div class="endpoint-card" id="dep-card">
+            <div class="endpoint-label">DEPARTURE</div>
+            <input type="text" id="dep-icao" class="code-input large" placeholder="EGLL" maxlength="4" autocorrect="off" spellcheck="false" />
+            <button class="btn-secondary small" id="lookup-dep-btn">Look up</button>
+            <div class="airport-info" id="dep-info"></div>
+          </div>
+
+          <div class="route-arrow">
+            <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+              <line x1="5" y1="20" x2="35" y2="20" stroke="#4FC3F7" stroke-width="1.5"/>
+              <polygon points="35,15 35,25 45,20" fill="#4FC3F7" transform="translate(-8,0)"/>
+            </svg>
+          </div>
+
+          <div class="endpoint-card" id="arr-card">
+            <div class="endpoint-label">DESTINATION</div>
+            <input type="text" id="arr-icao" class="code-input large" placeholder="EDDF" maxlength="4" autocorrect="off" spellcheck="false" />
+            <button class="btn-secondary small" id="lookup-arr-btn">Look up</button>
+            <div class="airport-info" id="arr-info"></div>
+          </div>
+        </div>
+
+        <div class="waypoints-section">
+          <div class="section-row">
+            <h2 class="section-title">Waypoints &amp; Route</h2>
+            <button class="btn-ghost" id="add-waypoint-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add waypoint
+            </button>
+          </div>
+          <div id="waypoints-list" class="waypoints-list">
+            <div class="waypoints-empty">No waypoints added — direct route</div>
+          </div>
+        </div>
+
+        <div class="flight-params">
+          <h2 class="section-title">Flight Parameters</h2>
+          <div class="params-grid">
+            <div class="param-item">
+              <label class="param-label" for="cruise-alt">Cruise Altitude (ft)</label>
+              <input type="number" id="cruise-alt" class="param-input" value="35000" min="1000" max="60000" step="500" />
+            </div>
+            <div class="param-item">
+              <label class="param-label" for="cruise-speed">Cruise Speed (kts)</label>
+              <input type="number" id="cruise-speed" class="param-input" value="450" min="50" max="700" />
+            </div>
+            <div class="param-item">
+              <label class="param-label" for="aircraft-type">Aircraft Type</label>
+              <select id="aircraft-type" class="param-select">
+                <option value="A320">Airbus A320</option>
+                <option value="A380">Airbus A380</option>
+                <option value="B737">Boeing 737</option>
+                <option value="B747">Boeing 747</option>
+                <option value="B777">Boeing 777</option>
+                <option value="B787">Boeing 787</option>
+                <option value="C172">Cessna 172</option>
+                <option value="C208">Cessna 208</option>
+                <option value="TBM">TBM 930</option>
+                <option value="PC12">Pilatus PC-12</option>
+                <option value="F18">F/A-18 Hornet</option>
+                <option value="DC6">Douglas DC-6</option>
+              </select>
+            </div>
+            <div class="param-item">
+              <label class="param-label" for="flight-rules-sel">Flight Rules</label>
+              <select id="flight-rules-sel" class="param-select">
+                <option value="IFR">IFR</option>
+                <option value="VFR">VFR</option>
+                <option value="DVFR">DVFR</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="route-summary" id="route-summary">
+          <div class="summary-stat">
+            <div class="summary-val" id="sum-distance">—</div>
+            <div class="summary-lbl">Est. Distance (nm)</div>
+          </div>
+          <div class="summary-stat">
+            <div class="summary-val" id="sum-ete">—</div>
+            <div class="summary-lbl">Est. Time En Route</div>
+          </div>
+          <div class="summary-stat">
+            <div class="summary-val" id="sum-altitude">—</div>
+            <div class="summary-lbl">Cruise Altitude</div>
+          </div>
+        </div>
+
+        <div class="route-actions">
+          <button class="btn-primary large" id="generate-brief-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            Generate Flight Brief
+          </button>
+          <button class="btn-secondary" id="copy-route-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            Copy Route String
+          </button>
+          <button class="btn-ghost" id="clear-route-btn">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== BRIEFING PANEL ======================== -->
+    <section id="panel-briefing" class="panel" aria-label="Flight briefing panel">
+      <div class="panel-header">
+        <h1 class="panel-title">Flight Brief</h1>
+        <p class="panel-sub">Your complete pre-departure summary</p>
+      </div>
+
+      <div id="briefing-placeholder" class="briefing-placeholder">
+        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.3" aria-hidden="true"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <p>Build a route in the Route Planner and click <strong>Generate Flight Brief</strong></p>
+      </div>
+
+      <div id="briefing-content" class="briefing-content hidden">
+
+        <div class="brief-header" id="brief-header"></div>
+
+        <div class="brief-sections">
+          <div class="brief-section">
+            <h2 class="brief-section-title">Route</h2>
+            <div class="brief-route" id="brief-route"></div>
+          </div>
+
+          <div class="brief-section">
+            <h2 class="brief-section-title">Flight Plan</h2>
+            <div class="brief-grid" id="brief-plan"></div>
+          </div>
+
+          <div class="brief-section">
+            <h2 class="brief-section-title">Departure Weather</h2>
+            <div id="brief-dep-wx" class="brief-wx-block"></div>
+          </div>
+
+          <div class="brief-section">
+            <h2 class="brief-section-title">Destination Weather</h2>
+            <div id="brief-arr-wx" class="brief-wx-block"></div>
+          </div>
+
+          <div class="brief-section">
+            <h2 class="brief-section-title">Checklist</h2>
+            <div class="checklist" id="brief-checklist"></div>
+          </div>
+        </div>
+
+        <div class="brief-actions">
+          <button class="btn-secondary" id="print-brief-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
+            Print Brief
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="js/airports.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/route.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
