@@ -1,18 +1,22 @@
 /* weather.js — Aviation weather fetching via NOAA aviationweather.gov
-   Uses the free AVWX / AWC API — no API key required
+   Uses corsproxy.io to bypass CORS on GitHub Pages
    ================================================================= */
 
 const WeatherAPI = {
 
+  // corsproxy.io is a free, open CORS proxy — no key needed
+  PROXY: "https://corsproxy.io/?",
   BASE: "https://aviationweather.gov/api/data",
+
+  buildUrl(path) {
+    return `${this.PROXY}${encodeURIComponent(this.BASE + path)}`;
+  },
 
   /**
    * Fetch METAR for an ICAO code
-   * @param {string} icao
-   * @returns {Promise<object>}
    */
   async fetchMetar(icao) {
-    const url = `${this.BASE}/metar?ids=${encodeURIComponent(icao)}&format=json&taf=false&hours=2&bbox=`;
+    const url = this.buildUrl(`/metar?ids=${encodeURIComponent(icao)}&format=json&taf=false&hours=2`);
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -22,12 +26,10 @@ const WeatherAPI = {
 
   /**
    * Fetch TAF for an ICAO code
-   * @param {string} icao
-   * @returns {Promise<object|null>}
    */
   async fetchTaf(icao) {
     try {
-      const url = `${this.BASE}/taf?ids=${encodeURIComponent(icao)}&format=json&metar=false`;
+      const url = this.buildUrl(`/taf?ids=${encodeURIComponent(icao)}&format=json&metar=false`);
       const res = await fetch(url);
       if (!res.ok) return null;
       const data = await res.json();
